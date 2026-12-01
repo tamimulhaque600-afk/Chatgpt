@@ -1,0 +1,6 @@
+{
+  "name": "ChatGPT",
+  "description": "Minimal full-screen native Android WebView application for ChatGPT with persistent login.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">ChatGPT</string>
+    <string name="webview_content_description">ChatGPT web interface</string>
+    <string name="offline_title">No internet connection</string>
+    <string name="offline_message">Check your connection and try again.</string>
+    <string name="ssl_error_title">Security warning</string>
+    <string name="ssl_error_message">This site\'s security certificate is not trusted. Connection blocked for your safety.</string>
+    <string name="renderer_crashed_title">Page stopped responding</string>
+    <string name="renderer_crashed_message">Tap reload to restore ChatGPT.</string>
+    <string name="page_error_title">Unable to load ChatGPT</string>
+    <string name="page_error_message">Something went wrong while loading the page.</string>
+    <string name="retry">Retry</string>
+    <string name="reload">Reload</string>
+</resources>
