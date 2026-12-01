@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
         // Preserve the original encoded query string: rebuilding it with
         // getQueryParameter()/appendQueryParameter() can corrupt '+' in scope values.
         if (uri.host.equals("accounts.google.com", ignoreCase = true) &&
-            !uri.getQueryParameter("prompt").isNullOrBlank().not() &&
+            uri.getQueryParameter("prompt").isNullOrBlank() &&
             !uri.getQueryParameter("client_id").isNullOrBlank()) {
           val updatedUri = uri.buildUpon()
               .appendQueryParameter("prompt", "select_account")
