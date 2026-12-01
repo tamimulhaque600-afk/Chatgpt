@@ -13,7 +13,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
@@ -22,7 +21,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -154,25 +152,20 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun configureEdgeToEdge() {
+    // Keep edge-to-edge so the black root background fills the status-bar/camera area.
+    // The WebView itself is inset below the status bar and display cutout.
     WindowCompat.setDecorFitsSystemWindows(window, false)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      window.attributes =
-          window.attributes.apply {
-            layoutInDisplayCutoutMode =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                  WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                  WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-          }
-    }
+    window.statusBarColor = Color.TRANSPARENT
   }
 
   private fun applyImmersiveMode() {
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.systemBarsBehavior =
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    controller.hide(WindowInsetsCompat.Type.systemBars())
+    controller.isAppearanceLightStatusBars = false
+    controller.show(WindowInsetsCompat.Type.statusBars())
+    // Preserve the app's existing immersive navigation-bar behavior.
+    controller.hide(WindowInsetsCompat.Type.navigationBars())
   }
 
   private fun setupActivityResultLaunchers() {
@@ -228,13 +221,16 @@ class MainActivity : ComponentActivity() {
                   ViewGroup.LayoutParams.MATCH_PARENT,
                   ViewGroup.LayoutParams.MATCH_PARENT,
               )
-          setBackgroundColor(surfaceColor)
+          // This black background is visible behind the transparent status bar and camera cutout.
+          setBackgroundColor(Color.BLACK)
         }
 
-    // Keep system bars hidden while lifting the WebView above the soft keyboard when typing.
+    // Keep app content below the status bar/camera cutout while handling the keyboard.
     ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+      val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+      val cutoutTop = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top
       val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-      view.setPadding(0, 0, 0, imeBottom)
+      view.setPadding(0, maxOf(statusBarTop, cutoutTop), 0, imeBottom)
       insets
     }
 
