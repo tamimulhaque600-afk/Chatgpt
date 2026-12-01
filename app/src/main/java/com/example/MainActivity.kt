@@ -382,27 +382,16 @@ class MainActivity : ComponentActivity() {
       ): Boolean {
         val uri = request?.url ?: return false
 
-        // Ask Google's own OAuth screen to show the account chooser for ChatGPT sign-in.
-        // This keeps authentication inside Google's official flow; no tokens are fabricated.
+        // Ask Google's official OAuth page to show its account chooser.
+        // Preserve the original encoded query string: rebuilding it with
+        // getQueryParameter()/appendQueryParameter() can corrupt '+' in scope values.
         if (uri.host.equals("accounts.google.com", ignoreCase = true) &&
-            !uri.getQueryParameters("prompt").any { prompt ->
-              prompt.split(" ").any { it.equals("select_account", ignoreCase = true) }
-            } &&
+            !uri.getQueryParameter("prompt").isNullOrBlank().not() &&
             !uri.getQueryParameter("client_id").isNullOrBlank()) {
-          val builder = uri.buildUpon().clearQuery()
-          for (name in uri.queryParameterNames) {
-            if (!name.equals("prompt", ignoreCase = true)) {
-              for (value in uri.getQueryParameters(name)) {
-                builder.appendQueryParameter(name, value)
-              }
-            }
-          }
-          val existingPrompt = uri.getQueryParameter("prompt")
-          val promptValue = listOfNotNull(existingPrompt, "select_account")
-              .filter { it.isNotBlank() }
-              .joinToString(" ")
-          builder.appendQueryParameter("prompt", promptValue)
-          view?.loadUrl(builder.build().toString())
+          val updatedUri = uri.buildUpon()
+              .appendQueryParameter("prompt", "select_account")
+              .build()
+          view?.loadUrl(updatedUri.toString())
           return true
         }
 
