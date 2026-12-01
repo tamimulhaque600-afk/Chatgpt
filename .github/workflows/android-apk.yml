@@ -47,6 +47,25 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Generate launcher icons for every Android density
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          source = Image.open("app/src/main/res/drawable-nodpi/ic_launcher_logo_image.webp").convert("RGBA")
+          # Fit the complete source image into a square canvas; never crop it.
+          side = max(source.size)
+          canvas = Image.new("RGBA", (side, side), (255, 255, 255, 255))
+          canvas.alpha_composite(source, ((side-source.width)//2, (side-source.height)//2))
+          for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              folder = Path("app/src/main/res") / f"mipmap-{density}"
+              folder.mkdir(parents=True, exist_ok=True)
+              icon = canvas.resize((size, size), Image.Resampling.LANCZOS).convert("RGB")
+              icon.save(folder / "ic_launcher.png", format="PNG", optimize=True)
+              icon.save(folder / "ic_launcher_round.png", format="PNG", optimize=True)
+          PY
+
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 
