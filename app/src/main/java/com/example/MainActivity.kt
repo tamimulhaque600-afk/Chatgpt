@@ -801,28 +801,52 @@ class MainActivity : ComponentActivity() {
         (function() {
           if (window.__chatgptNativeBlobDownloadsInstalled) return;
           window.__chatgptNativeBlobDownloadsInstalled = true;
+
+          function findDownloadAnchor(event) {
+            var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+            for (var i = 0; i < path.length; i++) {
+              var node = path[i];
+              if (node && node.tagName === 'A') return node;
+            }
+            var target = event.target;
+            return target && target.closest ? target.closest('a') : null;
+          }
+
           document.addEventListener('click', function(event) {
-            var anchor = event.target && event.target.closest ? event.target.closest('a') : null;
-            if (!anchor || !anchor.href || !anchor.href.startsWith('blob:')) return;
-            if (!window.AndroidBlobDownloader) return;
+            var anchor = findDownloadAnchor(event);
+            if (!anchor) return;
+            var href = anchor.href || anchor.getAttribute('href') || '';
+            if (!href || (!href.startsWith('blob:') && !href.startsWith('data:'))) return;
+            var bridge = window.AndroidBlobDownloader;
+            if (!bridge) return;
+
             event.preventDefault();
             event.stopPropagation();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+
             var name = anchor.getAttribute('download') || 'chatgpt-download';
-            fetch(anchor.href).then(function(response) { return response.blob(); }).then(async function(blob) {
-              var bridge = window.AndroidBlobDownloader;
-              bridge.beginDownload(name, blob.type || 'application/octet-stream');
-              var bytes = new Uint8Array(await blob.arrayBuffer());
-              var chunkSize = 192 * 1024;
-              for (var offset = 0; offset < bytes.length; offset += chunkSize) {
-                var part = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
-                var binary = '';
-                for (var i = 0; i < part.length; i++) binary += String.fromCharCode(part[i]);
-                bridge.appendDownloadChunk(btoa(binary));
-              }
-              bridge.finishDownload();
-            }).catch(function() {
-              try { window.AndroidBlobDownloader.cancelDownload(); } catch (_) {}
-            });
+            fetch(href, { credentials: 'include' })
+              .then(function(response) {
+                if (!response.ok) throw new Error('Download request failed: ' + response.status);
+                return response.blob();
+              })
+              .then(async function(blob) {
+                if (!blob || blob.size === 0) throw new Error('Empty download');
+                bridge.beginDownload(name, blob.type || 'application/octet-stream');
+                var bytes = new Uint8Array(await blob.arrayBuffer());
+                var chunkSize = 192 * 1024;
+                for (var offset = 0; offset < bytes.length; offset += chunkSize) {
+                  var part = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+                  var binary = '';
+                  for (var i = 0; i < part.length; i++) binary += String.fromCharCode(part[i]);
+                  bridge.appendDownloadChunk(btoa(binary));
+                }
+                bridge.finishDownload();
+              })
+              .catch(function(error) {
+                try { bridge.cancelDownload(); } catch (_) {}
+                console.error('Native download failed', error);
+              });
           }, true);
         })();
         """.trimIndent(),
