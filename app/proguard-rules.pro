@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+
+# WebView calls this bridge through JavascriptInterface reflection.
+# Keep the bridge class and annotated methods intact in optimized builds.
+-keepclassmembers class com.example.BlobDownloadBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.example.BlobDownloadBridge { *; }
