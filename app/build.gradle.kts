@@ -54,11 +54,10 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
-    optimized {
+    create("optimized") {
       initWith(getByName("release"))
       // Use the CI debug key so this optimized build can be installed without release secrets.
       signingConfig = signingConfigs.getByName("debugConfig")
-      matchingFallbacks += listOf("release")
     }
   }
   compileOptions {
