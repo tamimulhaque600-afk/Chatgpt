@@ -103,7 +103,9 @@ internal object UrlPolicy {
   ): Boolean {
     if (!isHttpsScheme(scheme)) return false
     if (isInternalOrAuthHost(targetHost)) return true
-    if (isPopupWindow || !hasUserGesture) return true
+    if (!hasUserGesture) return true
+    // Keep OAuth/SSO redirects in the authentication WebView, but do not trap
+    // ordinary external links just because they used target="_blank".
     if (isAuthFlowHost(currentPageHost)) return true
     return false
   }
