@@ -238,9 +238,9 @@ class MainActivity : ComponentActivity() {
 
   private fun openAllFilesAccessSettingsIfNeeded() {
     if (Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) return
-    val prefs = getSharedPreferences("storage_permission_prompt", MODE_PRIVATE)
-    if (prefs.getBoolean("all_files_settings_opened", false)) return
-    prefs.edit().putBoolean("all_files_settings_opened", true).apply()
+
+    // Do not permanently suppress this screen when the user returns without granting access.
+    // Re-open it on a later app launch until access is actually enabled.
     val intent = Intent(
         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
         Uri.parse("package:$packageName"),
