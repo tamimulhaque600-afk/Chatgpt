@@ -38,6 +38,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
@@ -802,29 +803,12 @@ class MainActivity : ComponentActivity() {
           if (window.__chatgptNativeBlobDownloadsInstalled) return;
           window.__chatgptNativeBlobDownloadsInstalled = true;
 
-          function findDownloadAnchor(event) {
-            var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-            for (var i = 0; i < path.length; i++) {
-              var node = path[i];
-              if (node && node.tagName === 'A') return node;
-            }
-            var target = event.target;
-            return target && target.closest ? target.closest('a') : null;
-          }
+          var bridge = window.AndroidBlobDownloader;
+          if (!bridge) return;
+          var originalAnchorClick = HTMLAnchorElement.prototype.click;
 
-          document.addEventListener('click', function(event) {
-            var anchor = findDownloadAnchor(event);
-            if (!anchor) return;
-            var href = anchor.href || anchor.getAttribute('href') || '';
-            if (!href || (!href.startsWith('blob:') && !href.startsWith('data:'))) return;
-            var bridge = window.AndroidBlobDownloader;
-            if (!bridge) return;
-
-            event.preventDefault();
-            event.stopPropagation();
-            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-
-            var name = anchor.getAttribute('download') || 'chatgpt-download';
+          function saveBlobUrl(href, name) {
+            if (!href || (!href.startsWith('blob:') && !href.startsWith('data:'))) return false;
             fetch(href, { credentials: 'include' })
               .then(function(response) {
                 if (!response.ok) throw new Error('Download request failed: ' + response.status);
@@ -832,9 +816,9 @@ class MainActivity : ComponentActivity() {
               })
               .then(async function(blob) {
                 if (!blob || blob.size === 0) throw new Error('Empty download');
-                bridge.beginDownload(name, blob.type || 'application/octet-stream');
+                bridge.beginDownload(name || 'chatgpt-download', blob.type || 'application/octet-stream');
                 var bytes = new Uint8Array(await blob.arrayBuffer());
-                var chunkSize = 192 * 1024;
+                var chunkSize = 128 * 1024;
                 for (var offset = 0; offset < bytes.length; offset += chunkSize) {
                   var part = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
                   var binary = '';
@@ -845,8 +829,32 @@ class MainActivity : ComponentActivity() {
               })
               .catch(function(error) {
                 try { bridge.cancelDownload(); } catch (_) {}
-                console.error('Native download failed', error);
+                console.error('Native ChatGPT download failed', error);
               });
+            return true;
+          }
+
+          HTMLAnchorElement.prototype.click = function() {
+            var href = this.href || this.getAttribute('href') || '';
+            var name = this.getAttribute('download') || 'chatgpt-download';
+            if (saveBlobUrl(href, name)) return;
+            return originalAnchorClick.call(this);
+          };
+
+          document.addEventListener('click', function(event) {
+            var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+            var anchor = null;
+            for (var i = 0; i < path.length; i++) {
+              if (path[i] && path[i].tagName === 'A') { anchor = path[i]; break; }
+            }
+            if (!anchor && event.target && event.target.closest) anchor = event.target.closest('a');
+            if (!anchor) return;
+            var href = anchor.href || anchor.getAttribute('href') || '';
+            if (!href.startsWith('blob:') && !href.startsWith('data:')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+            saveBlobUrl(href, anchor.getAttribute('download') || 'chatgpt-download');
           }, true);
         })();
         """.trimIndent(),
@@ -875,23 +883,33 @@ class MainActivity : ComponentActivity() {
 
     try {
       val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+      val extension = fileName.substringAfterLast('.', "").lowercase()
+      val resolvedMime = mimetype?.substringBefore(";")?.lowercase()
+      val isImage = resolvedMime?.startsWith("image/") == true ||
+          extension in setOf("png", "jpg", "jpeg", "webp", "gif", "heic")
+      val isVideo = resolvedMime?.startsWith("video/") == true ||
+          extension in setOf("mp4", "webm", "mov", "m4v")
+      val publicDirectory = when {
+        isImage -> Environment.DIRECTORY_PICTURES + "/ChatGPT"
+        isVideo -> Environment.DIRECTORY_MOVIES + "/ChatGPT"
+        else -> Environment.DIRECTORY_DOWNLOADS + "/ChatGPT"
+      }
       val request =
           DownloadManager.Request(uri).apply {
-            setMimeType(mimetype)
+            if (!resolvedMime.isNullOrBlank()) setMimeType(resolvedMime)
             val cookie = CookieManager.getInstance().getCookie(url)
-            if (!cookie.isNullOrBlank()) {
-              addRequestHeader("Cookie", cookie)
-            }
-            if (!userAgent.isNullOrBlank()) {
-              addRequestHeader("User-Agent", userAgent)
-            }
+            if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+            if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
             setTitle(fileName)
+            setDescription("Downloading from ChatGPT")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            setDestinationInExternalPublicDir(publicDirectory, fileName)
           }
       val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
       dm.enqueue(request)
-    } catch (_: Exception) {
+      Toast.makeText(this, "Download started: $fileName", Toast.LENGTH_SHORT).show()
+    } catch (error: Exception) {
+      Toast.makeText(this, "Couldn't start download", Toast.LENGTH_SHORT).show()
       openExternalUri(uri)
     }
   }
