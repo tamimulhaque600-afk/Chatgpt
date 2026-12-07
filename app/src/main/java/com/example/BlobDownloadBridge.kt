@@ -25,8 +25,7 @@ internal class BlobDownloadBridge(private val context: Context) {
   fun beginDownload(fileName: String?, mimeType: String?) {
     cancelDownload()
     pendingName = safeFileName(fileName ?: "chatgpt-download")
-    pendingMime = mimeType?.substringBefore(";")?.takeIf { it.contains("/") }
-        ?: "application/octet-stream"
+    pendingMime = resolveMimeType(mimeType, pendingName)
     totalBytes = 0L
     val file = File(context.cacheDir, "blob-" + UUID.randomUUID() + ".tmp")
     tempFile = file
@@ -56,6 +55,11 @@ internal class BlobDownloadBridge(private val context: Context) {
   fun finishDownload() {
     val file = tempFile ?: return
     try {
+      if (totalBytes <= 0L) {
+        showMessage("Download was empty")
+        cancelDownload()
+        return
+      }
       output?.flush()
       output?.close()
       output = null
@@ -124,6 +128,30 @@ internal class BlobDownloadBridge(private val context: Context) {
     } catch (error: Exception) {
       resolver.delete(uri, null, null)
       throw error
+    }
+  }
+
+
+  private fun resolveMimeType(rawMime: String?, fileName: String): String {
+    val supplied = rawMime?.substringBefore(";")?.trim()?.lowercase()
+    if (!supplied.isNullOrBlank() && supplied != "application/octet-stream" &&
+        supplied.contains("/") && supplied != "binary/octet-stream") {
+      return supplied
+    }
+    return when (fileName.substringAfterLast('.', "").lowercase()) {
+      "png" -> "image/png"
+      "jpg", "jpeg" -> "image/jpeg"
+      "webp" -> "image/webp"
+      "gif" -> "image/gif"
+      "heic" -> "image/heic"
+      "mp4" -> "video/mp4"
+      "webm" -> "video/webm"
+      "mov" -> "video/quicktime"
+      "pdf" -> "application/pdf"
+      "txt" -> "text/plain"
+      "json" -> "application/json"
+      "zip" -> "application/zip"
+      else -> supplied ?: "application/octet-stream"
     }
   }
 
