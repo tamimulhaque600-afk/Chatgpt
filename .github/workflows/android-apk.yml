@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build optimized Android APK
     runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -47,13 +47,16 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Build optimized APK
+        run: gradle --no-daemon :app:assembleOptimized
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ChatGPT-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: ChatGPT-optimized-apk
+          path: app/build/outputs/apk/optimized/*.apk
           if-no-files-found: error
           retention-days: 14
