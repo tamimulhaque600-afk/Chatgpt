@@ -365,6 +365,10 @@ class MainActivity : ComponentActivity() {
       handleDownload(url, userAgent, contentDisposition, mimetype)
     }
 
+    if (!isPopup) {
+      webView.addJavascriptInterface(BlobDownloadBridge(this), "AndroidBlobDownloader")
+    }
+
     webView.webViewClient = createWebViewClient(isPopup)
     webView.webChromeClient = createWebChromeClient(isPopup)
     return webView
@@ -409,6 +413,13 @@ class MainActivity : ComponentActivity() {
 
       override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        if (!isPopup && view != null) {
+          if (isTrustedChatGptUrl(url)) {
+            view.addJavascriptInterface(BlobDownloadBridge(this@MainActivity), "AndroidBlobDownloader")
+          } else {
+            view.removeJavascriptInterface("AndroidBlobDownloader")
+          }
+        }
         if (!isPopup) {
           progressBar.visibility = View.VISIBLE
           progressBar.progress = 10
@@ -426,6 +437,9 @@ class MainActivity : ComponentActivity() {
       override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
         CookieManager.getInstance().flush()
+        if (!isPopup && view != null && isTrustedChatGptUrl(url)) {
+          installBlobDownloadScript(view)
+        }
         if (!isPopup) {
           progressBar.visibility = View.GONE
           if (url != null && !url.startsWith("about:")) {
@@ -772,6 +786,48 @@ class MainActivity : ComponentActivity() {
     webView.webChromeClient = null
     webView.removeAllViews()
     webView.destroy()
+  }
+
+  private fun isTrustedChatGptUrl(url: String?): Boolean {
+    val host = url?.let { Uri.parse(it).host } ?: return false
+    return host.equals("chatgpt.com", true) || host.endsWith(".chatgpt.com", true) ||
+        host.equals("openai.com", true) || host.endsWith(".openai.com", true) ||
+        host.equals("oaiusercontent.com", true) || host.endsWith(".oaiusercontent.com", true)
+  }
+
+  private fun installBlobDownloadScript(webView: WebView) {
+    webView.evaluateJavascript(
+        """
+        (function() {
+          if (window.__chatgptNativeBlobDownloadsInstalled) return;
+          window.__chatgptNativeBlobDownloadsInstalled = true;
+          document.addEventListener('click', function(event) {
+            var anchor = event.target && event.target.closest ? event.target.closest('a') : null;
+            if (!anchor || !anchor.href || !anchor.href.startsWith('blob:')) return;
+            if (!window.AndroidBlobDownloader) return;
+            event.preventDefault();
+            event.stopPropagation();
+            var name = anchor.getAttribute('download') || 'chatgpt-download';
+            fetch(anchor.href).then(function(response) { return response.blob(); }).then(async function(blob) {
+              var bridge = window.AndroidBlobDownloader;
+              bridge.beginDownload(name, blob.type || 'application/octet-stream');
+              var bytes = new Uint8Array(await blob.arrayBuffer());
+              var chunkSize = 192 * 1024;
+              for (var offset = 0; offset < bytes.length; offset += chunkSize) {
+                var part = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+                var binary = '';
+                for (var i = 0; i < part.length; i++) binary += String.fromCharCode(part[i]);
+                bridge.appendDownloadChunk(btoa(binary));
+              }
+              bridge.finishDownload();
+            }).catch(function() {
+              try { window.AndroidBlobDownloader.cancelDownload(); } catch (_) {}
+            });
+          }, true);
+        })();
+        """.trimIndent(),
+        null
+    )
   }
 
   private fun openExternalUri(uri: Uri) {
