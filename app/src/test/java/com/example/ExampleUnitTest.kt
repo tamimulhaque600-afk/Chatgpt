@@ -76,6 +76,15 @@ class ExampleUnitTest {
             isPopupWindow = false,
         )
     )
+    assertFalse(
+        UrlPolicy.shouldOpenInWebView(
+            scheme = "https",
+            targetHost = "example.com",
+            currentPageHost = "chatgpt.com",
+            hasUserGesture = true,
+            isPopupWindow = true,
+        )
+    )
     assertTrue(UrlPolicy.isSafeExternalScheme("https"))
     assertTrue(UrlPolicy.isSafeExternalScheme("mailto"))
     assertTrue(UrlPolicy.isSafeExternalScheme("tel"))
